@@ -448,6 +448,10 @@ typedef union RecompXmm {
     int32_t  i[4];
     uint64_t q[2];
 } RecompXmm;
+
+/* The register set, as two thread-local blocks (recomp_tls_regs.h). */
+#define RECOMP_TLS_REGS_VECTORS
+#include "../../templates/runtime/recomp_tls_regs.h"
 #endif
 
 /* The toolkit region: scratch structures, then the main stack, then the heap.
@@ -511,7 +515,6 @@ extern uint32_t g_xbox_stack_size;
  * thread gets its own from xbox_AllocThreadTib() and points g_fs_base at
  * it. */
 #define XBOX_TIB_MAIN       0x00004000
-extern RECOMP_TLS uint32_t g_fs_base;
 #define XBOX_FS_BASE        g_fs_base
 
 #define XBOX_STACK_BASE     g_xbox_stack_base
