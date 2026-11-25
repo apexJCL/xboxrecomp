@@ -2928,7 +2928,18 @@ uint32_t g_xbox_code_hi = 0;
 /* The register set, per thread (recomp_tls_regs.h): every name below
  * (g_eax, g_fs_base, g_mm0, ...) is a field of one of these. The initial
  * values are the ones each register had as its own variable. */
-RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp, g_ebx, g_esi, g_edi, g_ebp;
+RECOMP_TLS RecompTlsDRegs g_dregs;
+/* g_ebp: the last frame set up by `mov ebp, esp`, read by frameless
+ * functions that address their caller's frame through ebp. g_seh_ebp is the
+ * SEH frame pointer bridge (recomp_types.h). g_fp_control_word's reset value
+ * masks every x87 exception and rounds to nearest, which is what the CRT
+ * expects before _control87. g_eflags is the image pushfd and popfd use: bit
+ * 1 always set and IF on, as in any guest thread the kernel schedules.
+ * g_df is EFLAGS.DF: almost always 0, but MSVC's strrchr/wcsrchr scan
+ * backwards with `std; repne scasb`, and memmove goes backwards when its
+ * regions overlap the wrong way; thread-local because `std` and the `cld`
+ * that undoes it can land in different lifted bodies of one guest routine. */
+RECOMP_TLS uint32_t g_esp, g_ebp;
 RECOMP_TLS uint32_t g_fs_base = XBOX_TIB_MAIN, g_seh_ebp, g_eflags = 0x00000202u,
                     g_mxcsr = 0x1F80u;
 RECOMP_TLS int g_df, g_fp_top, g_fp_cmp;
@@ -2942,8 +2953,6 @@ RECOMP_TLS RecompTlsVRegs g_vregs;
  * at is. Zero total means the image had no TLS directory. */
 static uint32_t g_tls_template_va, g_tls_total, g_tls_thread_size = 64;
 
-/* (g_eax: g_regs/g_vregs) */
-/* (g_ebx: g_regs/g_vregs) */
 
 #ifdef RECOMP_ABI_CHECK
 /* Report a lifted function that returned without restoring ebx/esi/edi.
@@ -3041,25 +3050,11 @@ void recomp_abi_violation_log(uint32_t va, uint32_t ebx0, uint32_t esi0,
 }
 #endif
 
-/* SEH frame pointer bridge (see recomp_types.h for explanation) */
-/* (g_seh_ebp: g_regs/g_vregs) */
-/* (g_fp_stack[8]: g_regs/g_vregs) */
-/* (g_fp_top: g_regs/g_vregs) */
-
 /* Set once at startup. The generated code reads it at the ret of every
  * --force-return function, so it has to be cheap and it has to default to
  * off: a build carrying forced functions behaves normally until the
  * variable is set. */
 int g_force_return = 0;
-/* x87 control and status. The reset default masks every exception and
- * rounds to nearest, which is what the CRT expects before _control87. */
-/* (g_fp_control_word: g_regs/g_vregs) */
-/* (g_mxcsr: g_regs/g_vregs) */
-/* (g_fp_cmp: g_regs/g_vregs) */
-/* (g_fp_cc: g_regs/g_vregs) */
-
-/* Defined below, with the other guest registers. */
-
 /* ---- non-local jumps ---------------------------------------------------
  *
  * The native half of the guest's setjmp/longjmp. See recomp_types.h for why a
@@ -3903,27 +3898,6 @@ void xbox_WatchdogStart(void)
     if (h)
         CloseHandle(h);
 }
-
-/* SSE. 128 bits of architectural state, per-thread like the rest. */
-/* (g_mm0, g_mm1, g_mm2, g_mm3: g_regs/g_vregs) */
-/* (g_mm4, g_mm5, g_mm6, g_mm7: g_regs/g_vregs) */
-/* (g_xmm0, g_xmm1, g_xmm2, g_xmm3: g_regs/g_vregs) */
-/* (g_xmm4, g_xmm5, g_xmm6, g_xmm7: g_regs/g_vregs) */
-/* Last frame established by `mov ebp, esp`. Read by frameless functions
- * that address their caller's frame through ebp. */
-/* (g_ebp: g_regs/g_vregs) */
-
-/* EFLAGS.DF. Zero means the string instructions walk forwards, which is the
- * ABI's resting state and what almost every one of them does -- so this is
- * almost always 0 and costs a predictable branch. The exceptions are the ones
- * that matter: MSVC's strrchr/wcsrchr scan backwards from the terminator with
- * `std; repne scasb`, and memmove goes backwards when its regions overlap the
- * wrong way. Thread-local, because `std` and the `cld` that undoes it can land
- * in different lifted bodies of the same guest routine. */
-/* (g_df: g_regs/g_vregs) */
-/* EFLAGS: the image pushfd and popfd use (see recomp_types.h). Bit 1 is
- * always set and IF is on, as in any guest thread the kernel schedules. */
-/* (g_eflags: g_regs/g_vregs) */
 
 /* ICALL trace ring buffer */
 volatile uint32_t g_icall_trace[16] = {0};

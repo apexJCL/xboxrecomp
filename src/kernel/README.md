@@ -75,10 +75,13 @@ for (int i = 1; i < 28; i++)
 // Defined in xbox_memory_layout.c, used everywhere
 extern ptrdiff_t g_xbox_mem_offset;  // Add to Xbox VA → get native pointer
 
-// Simulated x86 registers (the register model)
-extern uint32_t g_eax, g_ecx, g_edx, g_esp;  // Volatile
-extern uint32_t g_ebx, g_esi, g_edi;          // Callee-saved
-extern uint32_t g_seh_ebp;                     // SEH frame pointer
+// Simulated x86 registers (the register model), thread-local, declared
+// in templates/runtime/recomp_tls_regs.h. eax ecx edx ebx esi edi live in
+// one block, g_dregs, behind macros of the old names (g_eax is
+// g_dregs.r_eax); esp, ebp and seh_ebp are variables of their own.
+extern RECOMP_TLS RecompTlsDRegs g_dregs;     // g_eax ... g_edi
+extern RECOMP_TLS uint32_t g_esp, g_ebp;
+extern RECOMP_TLS uint32_t g_seh_ebp;         // SEH frame pointer
 ```
 
 ### API
