@@ -33,6 +33,7 @@
 #include "guest_time.h"
 #include "guest_state_hash.h"
 #include "kernel_ramfs.h"
+#include "kernel_disc.h"
 #include "recomp_env.h"
 #include "platform/host_time.h"
 #include "platform/host_prof.h"
@@ -68,10 +69,7 @@
  * xbox_memory_layout.h and must match the definitions there -- a plain extern
  * here binds to the TLS template rather than the calling thread's copy, which
  * reads as every register being zero. */
-extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp;
-extern RECOMP_TLS uint32_t g_ebx, g_esi, g_edi;
 extern uint32_t g_xbox_code_lo, g_xbox_code_hi;
-extern RECOMP_TLS uint32_t g_seh_ebp;
 extern ptrdiff_t g_xbox_mem_offset;
 
 /* Dispatch table lookup (for function pointer args) */
@@ -5018,6 +5016,45 @@ static int bridge_is_cdrom_device(const char *path)
 
 /* Open a file by delegating to the ported xbox_NtCreateFile kernel HLE.
  * bridge_create_file_impl, below, wraps this with the per-attempt log. */
+/* RECOMP_SKIP_FILES: a comma list of path suffixes, compared without
+ * case. "name" makes the file missing; "name=other" opens other in its
+ * place, its last path component swapped (a long movie for a short one:
+ * Burnout 3 waits on a missing movie forever, but plays a short one and
+ * goes on). Returns 0 (no entry), 1 (missing) or 2 (swapped into out). */
+static int bridge_skip_file(const char *p, unsigned len, char *out, size_t outsz)
+{
+    const char *list = recomp_env(RENV_SKIP_FILES), *c;
+    if (!list || !p)
+        return 0;
+    for (c = list; *c; ) {
+        const char *e = strchr(c, ','), *eq;
+        size_t n = e ? (size_t)(e - c) : strlen(c), k, m;
+        eq = memchr(c, '=', n);
+        m = eq ? (size_t)(eq - c) : n;
+        if (m && m <= len) {
+            const char *tail = p + len - m;
+            for (k = 0; k < m && tolower((unsigned char)tail[k]) == tolower((unsigned char)c[k]); k++)
+                ;
+            if (k == m) {
+                size_t keep = len - m, rn = eq ? n - m - 1 : 0;
+                if (eq && rn && keep + rn < outsz) {
+                    memcpy(out, p, keep);
+                    memcpy(out + keep, eq + 1, rn);
+                    out[keep + rn] = 0;
+                    fprintf(stderr, "  [FILE] %.*s -> %s (RECOMP_SKIP_FILES)\n", (int)len, p, out);
+                    return 2;
+                }
+                fprintf(stderr, "  [FILE] %.*s skipped (RECOMP_SKIP_FILES)\n", (int)len, p);
+                return 1;
+            }
+        }
+        if (!e)
+            break;
+        c = e + 1;
+    }
+    return 0;
+}
+
 static NTSTATUS bridge_create_file_open(
     uint32_t handle_va, ACCESS_MASK access, uint32_t obj_attrs_va,
     uint32_t iostatus_va, ULONG file_attrs, ULONG share,
@@ -5046,6 +5083,24 @@ static NTSTATUS bridge_create_file_open(
     }
 
     memset(&ios, 0, sizeof(ios));
+
+    /* RECOMP_SKIP_FILES: files the title is told do not exist (a movie the
+     * player has seen enough of): a comma list of path suffixes, compared
+     * without case. */
+    {
+        char swap[512];  /* not static: guest threads open files at once */
+        int k = bridge_skip_file(name.Buffer, name.Length, swap, sizeof swap);
+        if (k == 1) {
+            bridge_write_iostatus(iostatus_va, 0xC0000034u /* OBJECT_NAME_NOT_FOUND */, 0);
+            return (NTSTATUS)0xC0000034u;
+        }
+        if (k == 2) {
+            name.Buffer = swap;
+            name.Length = (USHORT)strlen(swap);
+            name.MaximumLength = (USHORT)(name.Length + 1);
+            oa.ObjectName = &name;
+        }
+    }
 
     st = xbox_NtCreateFile(&h, access, &oa, &ios, NULL,
                            file_attrs, share, disposition, options);
@@ -5590,6 +5645,8 @@ static void bridge_NtReadFile(void)
     XBOX_IO_STATUS_BLOCK ios;
     LARGE_INTEGER  off = {0};
     PLARGE_INTEGER poff = NULL;
+    XBOX_FILE_POSITION_INFORMATION keep_pos;
+    int restore_pos = 0;
 
     memset(&ios, 0, sizeof(ios));
     if (!bridge_buf_ok(buffer_va, length, "NtReadFile")) {
@@ -5602,8 +5659,30 @@ static void bridge_NtReadFile(void)
         off.HighPart = (LONG)BRIDGE_MEM32(offset_va + 4);
         poff = &off;
     }
+
+    /* A handle opened without FILE_SYNCHRONOUS_IO_* has no current byte
+     * offset on the Xbox: the I/O manager keeps one only for synchronous
+     * handles, so a read at an explicit offset leaves the file position
+     * where it was. The host reads with a seek (lseek + read, or ReadFile
+     * with an OVERLAPPED on a synchronous host handle), which moves it.
+     * Burnout 2 streams 128 KB chunks this way and finds its next offset with
+     * SetFilePointer(FILE_CURRENT, +bytes read): with the host's move added
+     * it skips every other chunk and relocates garbage. Put the position
+     * back, as the console never moved it. */
+    if (poff && bridge_handle_is_async(STACK_ARG(0))) {
+        XBOX_IO_STATUS_BLOCK qios;
+        memset(&qios, 0, sizeof(qios));
+        restore_pos = xbox_NtQueryInformationFile(handle, &qios, &keep_pos,
+                          sizeof(keep_pos), XboxFilePositionInformation) == 0;
+    }
     g_eax = (uint32_t)xbox_NtReadFile(handle, NULL, NULL, NULL, &ios,
                 XBOX_TO_NATIVE(buffer_va), length, poff);
+    if (restore_pos) {
+        XBOX_IO_STATUS_BLOCK sios;
+        memset(&sios, 0, sizeof(sios));
+        xbox_NtSetInformationFile(handle, &sios, &keep_pos, sizeof(keep_pos),
+                                  XboxFilePositionInformation);
+    }
 
     /* What a read actually delivered. A decoder that rejects its input cannot
      * say whether the bytes were wrong or the read was, and the two look
@@ -7545,6 +7624,13 @@ static void bridge_NtDuplicateObject(void)
      * give an event the store does not know. The store makes the handle. */
     if (xbox_ramfs_active()
             && xbox_ramfs_duplicate(src, &dup, (opts & DUPLICATE_CLOSE_SOURCE) != 0)) {
+        if (!dup) {
+            g_eax = 0xC0000001u;   /* STATUS_UNSUCCESSFUL */
+            return;
+        }
+    } else if (xbox_disc_active()
+            && xbox_disc_duplicate(src, &dup, (opts & DUPLICATE_CLOSE_SOURCE) != 0)) {
+        /* The same for a disc image handle (kernel_disc.c). */
         if (!dup) {
             g_eax = 0xC0000001u;   /* STATUS_UNSUCCESSFUL */
             return;

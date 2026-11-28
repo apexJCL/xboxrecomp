@@ -14,7 +14,7 @@ if(WIN32)
     target_link_libraries(xbox_video PUBLIC xbox_input)
 else()
     find_package(SDL3 3.2 CONFIG REQUIRED)
-    target_sources(xbox_video PRIVATE fb_present_sdl.c)
+    target_sources(xbox_video PRIVATE fb_present_sdl.c touch_pad.c)
     target_link_libraries(xbox_video PUBLIC SDL3::SDL3 xbox_input)
     if(APPLE)
         # The window's CAMetalLayer present for the Metal backend (manual
@@ -22,7 +22,10 @@ else()
         target_sources(xbox_video PRIVATE fb_present_metal.m)
         target_link_libraries(xbox_video PUBLIC
             "-framework Metal" "-framework QuartzCore" "-framework CoreGraphics"
-            "-framework Foundation" "-framework AppKit")
+            "-framework Foundation")
+        if(NOT IOS)
+            target_link_libraries(xbox_video PUBLIC "-framework AppKit")
+        endif()
         if(XBOXRECOMP_ENHANCE)
             # present.shader's Metal chain (librashader.h, loaded at run time).
             target_include_directories(xbox_video PRIVATE

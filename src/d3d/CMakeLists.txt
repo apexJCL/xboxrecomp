@@ -48,8 +48,15 @@ if(WIN32)
     add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../tests/d3d11_backend_smoke
                      ${CMAKE_CURRENT_BINARY_DIR}/d3d11_backend_smoke)
 else()
+    # iOS and Android have no desktop OpenGL: d3d8_none.c stands in for the
+    # GL device, which the pushbuffer path (Metal, Vulkan) never uses.
+    if(IOS OR ANDROID)
+        set(_xbox_d3d8_device d3d8_none.c)
+    else()
+        set(_xbox_d3d8_device d3d8_gl.c)
+    endif()
     add_library(xbox_d3d8 STATIC
-        d3d8_gl.c
+        ${_xbox_d3d8_device}
         d3d8_vsh_parse.c
         d3d8_combiners_parse.c
         d3d8_vsh_hlsl.c
@@ -59,8 +66,10 @@ else()
         shader_cache.c
     )
     find_package(SDL3 3.2 CONFIG REQUIRED)
-    find_package(PkgConfig REQUIRED)
-    pkg_check_modules(EPOXY REQUIRED epoxy)
+    if(NOT IOS AND NOT ANDROID)
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(EPOXY REQUIRED epoxy)
+    endif()
     target_include_directories(xbox_d3d8 PRIVATE ${EPOXY_INCLUDE_DIRS})
     # EPOXY_LINK_LIBRARIES, not EPOXY_LIBRARIES: the latter is the bare name
     # `epoxy`, which only resolves if EPOXY_LIBRARY_DIRS happens to be on the
@@ -102,6 +111,34 @@ else()
             target_include_directories(xbox_d3d8 PRIVATE
                 ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/librashader)
         endif()
+    endif()
+endif()
+
+if(XBOXRECOMP_VULKAN)
+    # The Vulkan backend and its GLSL emitters (d3d8_glsl.h). Shaders are
+    # compiled to SPIR-V at run time with shaderc: the SDK's
+    # shaderc_combined, or a SHADERC_LIB / SHADERC_INCLUDE_DIR given (the
+    # NDK's prebuilt on Android).
+    target_sources(xbox_d3d8 PRIVATE nv2a_pb_vulkan.c d3d8_vsh_glsl.c d3d8_combiners_glsl.c)
+    set_source_files_properties(nv2a_pb_vulkan.c PROPERTIES
+        COMPILE_OPTIONS "-Wno-missing-field-initializers")
+    target_include_directories(xbox_d3d8 PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../kernel ${CMAKE_CURRENT_SOURCE_DIR}/..)
+    if(SHADERC_LIB)
+        find_package(Vulkan REQUIRED)
+        target_include_directories(xbox_d3d8 PRIVATE ${SHADERC_INCLUDE_DIR})
+        target_link_libraries(xbox_d3d8 PUBLIC Vulkan::Vulkan ${SHADERC_LIB})
+    else()
+        find_package(Vulkan REQUIRED COMPONENTS shaderc_combined)
+        target_link_libraries(xbox_d3d8 PUBLIC Vulkan::Vulkan Vulkan::shaderc_combined)
+    endif()
+    # shaderc is C++ inside.
+    if(APPLE)
+        target_link_libraries(xbox_d3d8 PUBLIC c++)
+    elseif(ANDROID)
+        target_link_libraries(xbox_d3d8 PUBLIC c++_static c++abi)
+    else()
+        target_link_libraries(xbox_d3d8 PUBLIC stdc++)
     endif()
 endif()
 

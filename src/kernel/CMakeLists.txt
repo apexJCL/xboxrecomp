@@ -11,6 +11,7 @@ set(KERNEL_SOURCES
     kernel_memory.c
     kernel_file.c
     kernel_ramfs.c
+    kernel_disc.c
     kernel_missing.c
     kernel_thread.c
     kernel_suspend_trace.c
@@ -154,6 +155,10 @@ if(WIN32)
     # platform is an INTERFACE target on Windows: it contributes the src/
     # include path that "platform/xbox_winnt.h" resolves against.
     target_link_libraries(xbox_kernel PUBLIC platform kernel32 bcrypt)
+elseif(IOS OR ANDROID)
+    # iOS and Android: no OpenSSL in the SDK, and none is needed: kernel_crypto.c has its
+    # own SHA-1, RC4 and HMAC.
+    target_link_libraries(xbox_kernel PUBLIC platform)
 else()
     # Linux: platform layer (POSIX host primitives) + OpenSSL for crypto.
     find_package(OpenSSL REQUIRED)

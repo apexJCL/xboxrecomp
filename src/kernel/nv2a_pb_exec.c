@@ -7486,6 +7486,12 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
             nv2a_pb_metal_register_from_env();
         }
 #endif
+#ifdef XBR_HAVE_VULKAN
+        {   /* RECOMP_PB_BACKEND=vulkan: src/d3d/nv2a_pb_vulkan.c */
+            extern void nv2a_pb_vulkan_register_from_env(void);
+            nv2a_pb_vulkan_register_from_env();
+        }
+#endif
         {
             if (pb_backend_is("null")) {
                 const char *us = recomp_env(RENV_PB_NULL_DRAW_US);

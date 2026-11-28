@@ -75,6 +75,7 @@
  */
 #if !defined(_WIN32)
 
+#include "touch_pad.h"
 #include <SDL3/SDL.h>
 #include "recomp_env.h"
 #include "pb_backend.h"
@@ -183,6 +184,17 @@ static void present_pixels(const uint8_t *src, uint32_t w, uint32_t h,
 
 /* Whether the window is up and takes frames: a GPU backend skips its
  * readback for the window when not (headless). */
+/* Android with the Vulkan backend: the window is a Vulkan surface the
+ * backend presents to itself (nv2a_pb_vulkan.c's swapchain), no SDL
+ * renderer; this thread only pumps events and touches. */
+static int s_vkwin;
+static SDL_Window *s_vkwin_win;
+
+SDL_Window *xbox_FramebufferWindowVulkan(void)
+{
+    return __atomic_load_n(&s_vkwin, __ATOMIC_ACQUIRE) ? s_vkwin_win : NULL;
+}
+
 int xbox_FramebufferWindowRunning(void)
 {
     return !s_swap_win && __atomic_load_n(&s_running, __ATOMIC_SEQ_CST) != 0;
@@ -1098,6 +1110,20 @@ int xbox_HostWindowMain(int (*guest_main)(void))
             }
         }
 #endif
+#if defined(__ANDROID__)
+        {
+            const char *vp = getenv("RECOMP_VK_PRESENT");
+            if (pb_backend_is("vulkan") && !(vp && vp[0] == '0')) {
+                win = SDL_CreateWindow(window_name(), win_w, 480 * scale,
+                                       wflags | SDL_WINDOW_VULKAN);
+                if (win) {
+                    s_vkwin_win = win;
+                    __atomic_store_n(&s_vkwin, 1, __ATOMIC_RELEASE);
+                    s_layer = 1;   /* no SDL renderer: the backend presents */
+                }
+            }
+        }
+#endif
         if (!s_layer && !s_swap_win) {
             win = SDL_CreateWindow(window_name(), win_w, 480 * scale, wflags);
             if (win && eo->fullscreen)
@@ -1116,7 +1142,10 @@ int xbox_HostWindowMain(int (*guest_main)(void))
             }
         }
     }
-    if (s_swap_win) {
+    if (s_vkwin) {
+        fprintf(stderr, "[PRESENT] window up: Vulkan surface (the backend's swapchain);"
+                " guest runs on a pthread\n");
+    } else if (s_swap_win) {
         /* The display's size, for present.fullscreen's surface; the swap
          * chain's vsync is the backend's (present.vsync). */
         const SDL_DisplayMode *dm = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(win));
@@ -1181,6 +1210,7 @@ int xbox_HostWindowMain(int (*guest_main)(void))
         return run_headless(guest_main, "no guest thread");
     }
 
+    touch_pad_init();
     t_start = t_stat = now_ns(CLOCK_MONOTONIC);
     cpu_start = cpu_stat = now_ns(CLOCK_THREAD_CPUTIME_ID);
 
@@ -1194,13 +1224,31 @@ int xbox_HostWindowMain(int (*guest_main)(void))
         /* One event loop for the window and the controllers: SDL_PumpEvents
          * (inside the wait) also updates the game controllers, which
          * xinput_device.c then only reads. */
+#if defined(__ANDROID__)
+        /* SDL's wait busy-polls on Android (clock reads, locks and the
+         * joystick update in a loop): on a Pixel 7 Pro it held a fast core
+         * at 100% and the guest ran at a few frames a second. Poll, and
+         * sleep 2 ms when there is nothing to do. */
+        int got = SDL_PollEvent(&ev);
+        if (!got)
+            SDL_DelayNS(2000000);
+        if (got) {
+#else
         if (SDL_WaitEventTimeout(&ev, 100)) {
+#endif
             do {
                 /* Keys and the mouse for port 0, and the window events
                  * that release them; both only read the event. */
                 xbox_InputSdlEvent(&ev);
                 xbox_InputSdlMouseEvent(&ev);
                 xbox_InputSdlTextEvent(&ev);
+                {
+                    int tw = 0, th = 0;
+                    /* the whole window, not the logical frame */
+                    SDL_GetRenderOutputSize(ren, &tw, &th);
+                    if (touch_pad_event(&ev, tw, th))
+                        dirty = 1;
+                }
                 if (ev.type == SDL_EVENT_QUIT)
                     quit = 1;
                 else if (ev.type == s_guest_done_event)
@@ -1216,6 +1264,8 @@ int xbox_HostWindowMain(int (*guest_main)(void))
         /* The capture can change on the poll thread (the release key, a
          * script); relative mode has to be set here, on the window's. */
         xbox_InputSdlMouseSync(win);
+        if (s_vkwin)
+            continue;   /* the backend draws and presents; events only here */
         /* Text input for a menu field, asked for on the guest's thread;
          * SDL wants it started and stopped on this one. */
         xbox_InputSdlTextSync(win);
@@ -1423,6 +1473,11 @@ int xbox_HostWindowMain(int (*guest_main)(void))
                 ovl_draw(ren, &pl);
             }
 #endif
+            {
+                int tw = 0, th = 0;
+                SDL_GetRenderOutputSize(ren, &tw, &th);
+                touch_pad_draw(ren, tw, th);
+            }
             if (shoot) {
                 shoot = 0;
                 shot_save(ren, shown_flip);
