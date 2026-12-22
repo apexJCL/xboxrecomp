@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(recomp_stdio_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 # The stdio buffering (src/platform/recomp_stdio.c): the policy (a buffer only
 # on Windows, only off a console), that a buffered stream holds its lines
 # until recomp_stdio_flush writes them, and that an unbuffered one writes at

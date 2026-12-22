@@ -14,6 +14,7 @@
 #                  build set leaves the stage.
 cmake_minimum_required(VERSION 3.20)
 project(mods_cmake_sub C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../cmake/msvc_atomic.cmake)
 set(CMAKE_C_STANDARD 11)
 
 if(CASE STREQUAL "stale")

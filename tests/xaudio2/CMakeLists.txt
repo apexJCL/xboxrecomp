@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(xaudio2_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 if(NOT WIN32)
     message(FATAL_ERROR "This harness drives XAudio2; run it on Windows or under Proton.")
 endif()

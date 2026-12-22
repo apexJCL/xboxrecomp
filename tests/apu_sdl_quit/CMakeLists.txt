@@ -9,6 +9,7 @@
 #   cmake --build build/apu_sdl_quit && ctest --test-dir build/apu_sdl_quit
 cmake_minimum_required(VERSION 3.20)
 project(apu_sdl_quit_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 if(WIN32)
     return()
 endif()

@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(host_nap_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 # The poll loop's nap (host_time.c) needs only the host's own clock and wait
 # calls, so the test builds that file alone, on every host. The same exe run
 # by hand on native Windows is the check that a 50 us nap is not a timer tick.

@@ -17,6 +17,7 @@ project(xboxrecomp_tests C)
 set(CMAKE_C_STANDARD 11)
 
 set(XR_TEST_SHARED_RUNTIME ON)
+include(${CMAKE_CURRENT_LIST_DIR}/../cmake/msvc_atomic.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/xr_test.cmake)
 
 if(NOT DEFINED XR_TEST_SHARED_DIRS)

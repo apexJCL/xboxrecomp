@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(timer_resolution_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 # The 1 ms timer period xbox_kernel_init asks for (host_time.c,
 # xbox_HostTimerResolutionInit). It needs only the host's own wait calls, so
 # the test builds that file alone, on every host. The check that matters is

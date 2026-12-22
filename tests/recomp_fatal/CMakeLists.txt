@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(recomp_fatal_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 # The [FATAL] line (src/platform/recomp_fatal.c): its formatter and name
 # tables on every host, and on POSIX that abort(), SIGILL and SIGFPE each
 # print the line once to the log's descriptor and still end the process by

@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(apu_gain_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 set(CMAKE_C_STANDARD 11)
 # apu_gain.c has no dependencies: compile it in and feed it sample blocks.
 add_executable(apu_gain_test test_main.c ../../src/apu/apu_gain.c)

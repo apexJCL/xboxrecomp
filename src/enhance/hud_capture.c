@@ -162,7 +162,9 @@ struct line {
     size_t k;
 };
 
+#if defined(__GNUC__) || defined(__clang__)
 static void put(struct line *l, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+#endif
 
 static void put(struct line *l, const char *fmt, ...)
 {

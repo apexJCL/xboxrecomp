@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(gles_warm_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 # The GLES shader warm-up's GL-free half (src/d3d/gles_warm.c): the compile
 # thread's queue (order, hand-over, a wait for the program being made, a
 # queued one left to the caller, failures, pause and stop) through fake

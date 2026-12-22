@@ -8,6 +8,7 @@
 #   cmake --build build/host_image && ctest --test-dir build/host_image
 cmake_minimum_required(VERSION 3.20)
 project(host_image_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 

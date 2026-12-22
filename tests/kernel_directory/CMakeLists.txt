@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(kernel_directory_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../xr_test.cmake)
 if(NOT WIN32)
     xr_test_refuse("This harness uses Win32 directory handles (FILE_FLAG_BACKUP_SEMANTICS); run it on Windows or under Proton.")

@@ -35,6 +35,7 @@
 #   cmake --build build/mods_cmake && ctest --test-dir build/mods_cmake
 cmake_minimum_required(VERSION 3.20)
 project(mods_cmake_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 

@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(filemap_mach_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 # The Mach named-memory-entry backing for CreateFileMapping, which iOS uses
 # because its sandbox refuses shm_open. Forced on here so a Mac exercises it.
 if(NOT APPLE)

@@ -7,6 +7,7 @@
 # build/img_dump/img_dump_test FILE.bmp also times a real dump as PNG.
 cmake_minimum_required(VERSION 3.20)
 project(img_dump_test C)
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/msvc_atomic.cmake)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
